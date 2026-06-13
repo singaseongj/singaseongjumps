@@ -52,6 +52,11 @@ let scoreAccumulator = 0;
 let lastFrameTime = null;
 let gameStartTime = null;
 let darkModeActivated = false;
+let canvasDuckInputActive = false;
+
+function isBrowserActive() {
+    return document.visibilityState === 'visible' && document.hasFocus();
+}
 
 // Speed progression constants - Much faster progression
 const MAX_GAME_SPEED = 18;
@@ -106,10 +111,10 @@ const menuHighscoreButton = document.getElementById('menuHighscoreBtn');
 const handleJumpInput = (e) => {
     e?.preventDefault?.();
     playButtonSound();
-    jump();
     if (!gameRunning && !gameOver) {
         startGame();
     }
+    jump();
 };
 
 const handleDuckPress = (e) => {
@@ -143,12 +148,49 @@ playerNameInput.addEventListener('keydown', (e) => {
         submitScore();
     }
 });
-canvas.addEventListener('click', () => {
+canvas.addEventListener('pointerdown', handleCanvasPointerDown);
+canvas.addEventListener('pointerup', handleCanvasPointerRelease);
+canvas.addEventListener('pointercancel', handleCanvasPointerRelease);
+canvas.addEventListener('pointerleave', handleCanvasPointerRelease);
+window.addEventListener('blur', resetFrameTiming);
+document.addEventListener('visibilitychange', resetFrameTiming);
+
+function getCanvasTouchRegion(e) {
+    const rect = canvas.getBoundingClientRect();
+    const y = e.clientY - rect.top;
+    return y < rect.height / 2 ? 'upper' : 'lower';
+}
+
+function handleCanvasPointerDown(e) {
+    e.preventDefault();
+    playButtonSound();
+
+    if (getCanvasTouchRegion(e) === 'upper') {
+        if (!gameRunning && !gameOver) {
+            startGame();
+        }
+        jump();
+        return;
+    }
+
+    canvasDuckInputActive = true;
     if (!gameRunning && !gameOver) {
-        playButtonSound();
         startGame();
     }
-});
+    duck();
+}
+
+function handleCanvasPointerRelease(e) {
+    if (!canvasDuckInputActive) return;
+    e.preventDefault();
+    canvasDuckInputActive = false;
+    unduck();
+}
+
+function resetFrameTiming() {
+    lastFrameTime = null;
+    scoreAccumulator = 0;
+}
 
 function showMainMenu() {
     if (animationId) {
@@ -525,10 +567,14 @@ function gameLoop(timestamp) {
     const deltaSeconds = (timestamp - lastFrameTime) / 1000;
     lastFrameTime = timestamp;
 
-    scoreAccumulator += deltaSeconds;
-    while (scoreAccumulator >= 0.2) {
-        score += 1;
-        scoreAccumulator -= 0.2;
+    if (isBrowserActive()) {
+        scoreAccumulator += deltaSeconds;
+        while (scoreAccumulator >= 0.2) {
+            score += 1;
+            scoreAccumulator -= 0.2;
+        }
+    } else {
+        scoreAccumulator = 0;
     }
 
     // Increment animation frame
